@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@400&family=Press+Start+2P&display=swap">
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: #f1efe9;
+    display: flex; align-items: center; justify-content: center;
+    padding: 24px 16px;
+    overflow-x: hidden;
+  }
+
+  /* ---------- 紙張底圖 ---------- */
+  .paper { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -2; opacity: .55; filter: blur(1.2px); }
+  .lines {
+    position: fixed; inset: 0; z-index: -1; opacity: .35;
+    background-image: repeating-linear-gradient(to bottom, transparent 0 33px, #9aa0a8 33px 34px);
+  }
+
+  /* ---------- 計算機 ---------- */
+  .calc {
+    width: min(408px, 100%);
+    padding: 20px 24px 30px;
+    background: #e6dcc0;
+    border: 6px solid #14141f;
+    box-shadow: inset -6px -6px 0 #b9ad8a, inset 6px 6px 0 #f7f0dc, 12px 12px 0 rgba(20,20,31,.85);
+    display: flex; flex-direction: column; gap: 16px;
+  }
+  .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .brand { font-family: 'Press Start 2P', monospace; font-size: 11px; line-height: 1.5; color: #14141f; }
+  .brand small { display: block; font-size: 7px; color: #4a4636; }
+  .solar { display: grid; grid-template-columns: repeat(4, 22px); gap: 2px; padding: 4px; background: #14141f; }
+  .solar i { height: 22px; background: #4a2f2a; }
+  .solar i:nth-child(even) { background: #5a3a32; }
+
+  .lcd {
+    padding: 16px 12px;
+    background: #a9b36e;
+    border: 6px solid #14141f;
+    box-shadow: inset 4px 4px 0 #7f8850;
+    display: flex; justify-content: flex-end; gap: 6px;
+  }
+  .lcd svg { width: 26px; height: 47px; flex: 0 1 26px; min-width: 0; }
+  .lcd rect { fill: #9aa462; }
+  .lcd rect.on { fill: #1c2410; }
+
+  .keys {
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-auto-rows: 50px; gap: 14px 10px; padding-bottom: 6px;
+  }
+  .key {
+    font-family: 'Oswald', 'Arial Narrow', sans-serif; font-weight: 400; line-height: 1;
+    cursor: pointer; padding: 0; height: 100%;
+    border: 4px solid #14141f; border-radius: 0;
+    box-shadow: inset -4px -4px 0 rgba(0,0,0,.35), inset 4px 4px 0 rgba(255,255,255,.28), 0 6px 0 #14141f;
+    -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  }
+  .key:active, .key.down {
+    transform: translateY(6px);
+    box-shadow: inset -4px -4px 0 rgba(0,0,0,.2), inset 4px 4px 0 rgba(0,0,0,.3), 0 0 0 #14141f;
+  }
+  .key:focus-visible { outline: 4px solid #d9822b; outline-offset: 2px; }
+  .num { background: #2b2b3b; color: #fff; }
+  .fn  { background: #8a8c98; color: #14141f; }
+  .red { background: #b3323a; color: #fff; }
+  .org { background: #d9822b; color: #14141f; }
+  .tall { grid-row: span 2; }
+</style>
+</head>
+<body>
+
+<!-- 紙張皺褶紋理（用 SVG 即時產生，不需要圖片檔） -->
+<svg class="paper" aria-hidden="true" preserveAspectRatio="none">
+  <filter id="crumple" x="0" y="0" width="100%" height="100%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.006 0.009" numOctaves="5" seed="7" result="n"/>
+    <feDiffuseLighting in="n" surfaceScale="9" diffuseConstant="1.05" lighting-color="#ffffff">
+      <feDistantLight azimuth="225" elevation="62"/>
+    </feDiffuseLighting>
+  </filter>
+  <rect width="100%" height="100%" filter="url(#crumple)"/>
+</svg>
+<div class="lines" aria-hidden="true"></div>
+
+<main class="calc">
+  <div class="top">
+    <div class="brand" id="brand"></div>
+    <div class="solar" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  </div>
+  <div class="lcd" id="lcd" role="status" aria-live="polite"></div>
+  <div class="keys" id="keys"></div>
+</main>
+
+<script>
+/* =====================================================================
+   設定區：只要改這裡就好
+   ===================================================================== */
+
+// 計算機左上角的文字（第二行較小；不想要就留空字串 ''）
+var BRAND_LINE_1 = 'MY SITE';
+var BRAND_LINE_2 = 'PIXEL CALC 12';
+
+// 一開始螢幕上顯示的文字（最多 10 個字，英文、數字、- 、_ 、空白）
+var START_TEXT = 'HELLO';
+
+// 哪一顆是「進入」鍵：先按有連結的按鍵選好頁面，再按這顆（或鍵盤的 Enter）才會前往
+var ENTER_KEY = '=';
+
+// 每個按鍵： [按鍵上的字, 螢幕顯示的文字, 要前往的連結（沒有就留空 ''）, 顏色]
+// 連結範例：'about/'  按下該鍵再按「=」，會前往  你的網址/about/
+// 顏色：num 深色數字鍵、fn 灰色功能鍵、red 紅色、org 橘色
+var KEYS = [
+  ['+/-', 'YOUR TEXT', '', 'fn'],
+  ['√',   'YOUR TEXT', '', 'fn'],
+  ['%',   'YOUR TEXT', '', 'fn'],
+  ['MRC', 'YOUR TEXT', '', 'fn'],
+  ['÷',   'YOUR TEXT', '', 'fn'],
+
+  ['►',   'YOUR TEXT', '', 'fn'],
+  ['7',   'LINKS',     '', 'num'],
+  ['8',   'PLAY',      '', 'num'],
+  ['9',   'CONTACT',   '', 'num'],
+  ['×',   'YOUR TEXT', '', 'fn'],
+
+  ['AC',  'HELLO',     '', 'red'],
+  ['4',   'PHOTO',     '', 'num'],
+  ['5',   'BLOG',      '', 'num'],
+  ['6',   'SHOP',      '', 'num'],
+  ['-',   'YOUR TEXT', '', 'fn'],
+
+  ['C',   '',          '', 'red'],
+  ['1',   'ABOUT',     '', 'num'],   // 例：['1', 'ABOUT', 'about/', 'num'],
+  ['2',   'PROJECTS',  '', 'num'],
+  ['3',   'NOTES',     '', 'num'],
+  ['+',   'YOUR TEXT', '', 'fn tall'],
+
+  ['0',   '0',         '', 'num'],
+  ['00',  '00',        '', 'num'],
+  ['.',   '_',         '', 'num'],
+  ['=',   'ENTER',     '', 'org']
+];
+
+/* =====================================================================
+   以下是程式，不需要修改
+   ===================================================================== */
+(function () {
+  var DIGITS = 10;
+  var SEG = {
+    '0':'abcdef','1':'bc','2':'abdeg','3':'abcdg','4':'bcfg','5':'acdfg','6':'acdefg','7':'abc','8':'abcdefg','9':'abcdfg',
+    'A':'abcefg','B':'cdefg','C':'adef','D':'bcdeg','E':'adefg','F':'aefg','G':'acdef','H':'bcefg','I':'ef','J':'bcde',
+    'K':'acefg','L':'def','M':'ace','N':'ceg','O':'abcdef','P':'abefg','Q':'abcfg','R':'eg','S':'acdfg','T':'defg',
+    'U':'bcdef','V':'cde','W':'bdf','X':'bcefg','Y':'bcdfg','Z':'abdeg','-':'g','_':'d',' ':''
+  };
+  // 每一段的位置：x, y, 寬, 高
+  var RECT = { a:[4,0,12,4], b:[16,4,4,12], c:[16,20,4,12], d:[4,32,12,4], e:[0,20,4,12], f:[0,4,4,12], g:[4,16,12,4] };
+  var NS = 'http://www.w3.org/2000/svg';
+  var lcd = document.getElementById('lcd');
+  var cells = [];
+
+  for (var i = 0; i < DIGITS; i++) {
+    var svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 20 36');
+    svg.setAttribute('shape-rendering', 'crispEdges');
+    svg.setAttribute('aria-hidden', 'true');
+    var segs = {};
+    for (var k in RECT) {
+      var r = document.createElementNS(NS, 'rect');
+      r.setAttribute('x', RECT[k][0]); r.setAttribute('y', RECT[k][1]);
+      r.setAttribute('width', RECT[k][2]); r.setAttribute('height', RECT[k][3]);
+      svg.appendChild(r); segs[k] = r;
+    }
+    lcd.appendChild(svg); cells.push(segs);
+  }
+
+  function show(text) {
+    var t = String(text).toUpperCase().slice(0, DIGITS);
+    lcd.setAttribute('aria-label', t || ' ');
+    while (t.length < DIGITS) t = ' ' + t;          // 像計算機一樣靠右
+    for (var i = 0; i < DIGITS; i++) {
+      var on = SEG[t.charAt(i)] || '';
+      for (var k in cells[i]) cells[i][k].setAttribute('class', on.indexOf(k) >= 0 ? 'on' : '');
+    }
+  }
+
+  var pending = '';      // 目前選到的連結，按下進入鍵才前往
+  var enterBtn = null;
+  function go() {
+    if (enterBtn) { enterBtn.classList.add('down'); setTimeout(function () { enterBtn.classList.remove('down'); }, 150); }
+    if (pending) { var url = pending; setTimeout(function () { window.location.href = url; }, 180); return true; }
+    return false;
+  }
+  var fs = function (label) {           // 字越多，字級越小
+    if (label.length >= 3) return label === 'MRC' ? 14 : 15;
+    if (label.length === 2) return label === 'AC' ? 18 : 21;
+    return '÷×'.indexOf(label) >= 0 ? 25 : 23;
+  };
+
+  var wrap = document.getElementById('keys');
+  KEYS.forEach(function (k) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'key ' + k[3];
+    b.textContent = k[0];
+    b.style.fontSize = fs(k[0]) + 'px';
+    if (k[0] === ENTER_KEY) {
+      enterBtn = b;
+      b.addEventListener('click', function () { if (!go()) show(k[1]); });
+    } else {
+      b.addEventListener('click', function () { show(k[1]); pending = k[2] || ''; });
+    }
+    wrap.appendChild(b);
+  });
+
+  var brand = document.getElementById('brand');
+  brand.textContent = BRAND_LINE_1;
+  if (BRAND_LINE_2) { var s = document.createElement('small'); s.textContent = BRAND_LINE_2; brand.appendChild(s); }
+
+  show(START_TEXT);
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && !e.repeat) { e.preventDefault(); go(); }
+  });
+})();
+</script>
+</body>
+</html>
