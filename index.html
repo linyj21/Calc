@@ -208,6 +208,11 @@ var KEYS = [
     b.className = 'key ' + k[3];
     b.textContent = k[0];
     b.style.fontSize = fs(k[0]) + 'px';
+       b.addEventListener('pointerdown', function () { b.classList.add('down'); });
+    var release = function () { setTimeout(function () { b.classList.remove('down'); }, 130); };
+    b.addEventListener('pointerup', release);
+    b.addEventListener('pointerleave', release);
+    b.addEventListener('pointercancel', release);
     if (k[0] === ENTER_KEY) {
       enterBtn = b;
       b.addEventListener('click', function () { if (!go()) show(k[1]); });
