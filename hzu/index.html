@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>靜頻 · 冥想頻率產生器</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@300;500&family=Noto+Sans+TC:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#E4E8E2; --surface:#EEF1EC; --ink:#2C3833; --muted:#6B7A73;
+  --line:#C6D0C9; --accent:#557A67; --accent-soft:#B9CDBF;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#1B2320; --surface:#222C28; --ink:#DCE5DF; --muted:#8C9C94;
+    --line:#34423C; --accent:#8DB39E; --accent-soft:#3A5347;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#1B2320; --surface:#222C28; --ink:#DCE5DF; --muted:#8C9C94;
+  --line:#34423C; --accent:#8DB39E; --accent-soft:#3A5347;
+}
+*,*::before,*::after{box-sizing:inherit}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
+  font-size:16px; line-height:1.6;
+}
+main{max-width:560px; margin:0 auto; padding:40px 20px 56px}
+h1{
+  font-family:"Noto Serif TC","Songti TC",serif; font-weight:300;
+  font-size:1.9rem; letter-spacing:.2em; margin:0 0 4px; text-align:center;
+}
+.sub{color:var(--muted); text-align:center; margin:0 0 32px; font-size:.95rem}
+
+.orb-wrap{display:flex; justify-content:center; margin-bottom:28px}
+.orb{
+  position:relative; width:min(68vw,260px); aspect-ratio:1; border-radius:50%;
+  border:none; cursor:pointer; color:var(--ink);
+  background:radial-gradient(circle at 50% 45%, var(--surface) 0%, var(--accent-soft) 100%);
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  font-family:inherit;
+}
+.orb::before,.orb::after{
+  content:""; position:absolute; inset:0; border-radius:50%;
+  border:1px solid var(--accent); opacity:0; pointer-events:none;
+}
+.orb.playing::before{animation:ripple 6s ease-out infinite}
+.orb.playing::after{animation:ripple 6s ease-out 3s infinite}
+@keyframes ripple{0%{transform:scale(1);opacity:.55}100%{transform:scale(1.45);opacity:0}}
+.orb .hz{font-family:"Noto Serif TC",serif; font-weight:300; font-size:3.2rem; line-height:1}
+.orb .unit{font-size:.9rem; color:var(--muted); margin-top:6px}
+.orb .lr{font-size:.85rem; color:var(--muted); margin-top:4px; min-height:1.3em}
+.orb .state{font-size:.85rem; color:var(--accent); margin-top:10px}
+.orb:focus-visible{outline:2px solid var(--accent); outline-offset:6px}
+
+section{border-top:1px solid var(--line); padding:18px 0}
+.row{display:flex; align-items:center; gap:12px; flex-wrap:wrap}
+.row + .row{margin-top:12px}
+label.name,.name{min-width:4.5em; color:var(--muted); font-size:.92rem}
+input[type=range]{flex:1; min-width:160px; accent-color:var(--accent)}
+input[type=number]{
+  width:6.5em; padding:6px 8px; font:inherit; color:var(--ink);
+  background:var(--surface); border:1px solid var(--line); border-radius:6px;
+}
+.chips{display:flex; flex-wrap:wrap; gap:8px}
+.chip{
+  font:inherit; font-size:.88rem; padding:5px 12px; border-radius:999px;
+  border:1px solid var(--line); background:transparent; color:var(--ink); cursor:pointer;
+}
+.chip[aria-pressed="true"]{background:var(--accent); border-color:var(--accent); color:var(--bg)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+select{
+  font:inherit; padding:6px 8px; color:var(--ink);
+  background:var(--surface); border:1px solid var(--line); border-radius:6px;
+}
+.note{color:var(--muted); font-size:.85rem; margin:10px 0 0}
+
+/* Scene buttons */
+.scenes{display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:12px}
+@media (max-width:420px){ .scenes{grid-template-columns:repeat(2,1fr)} }
+.scene{
+  font:inherit; color:var(--ink); cursor:pointer; text-align:left;
+  background:var(--surface); border:1px solid var(--line); border-radius:14px;
+  padding:12px 12px 10px; display:flex; flex-direction:column; gap:2px;
+  transition:border-color .2s, background .2s;
+}
+.scene .emo{font-size:1.4rem; line-height:1.2}
+.scene .t{font-weight:500}
+.scene .d{font-size:.8rem; color:var(--muted); font-variant-numeric:tabular-nums}
+.scene[aria-pressed="true"]{border-color:var(--accent); background:var(--accent-soft)}
+.scene[aria-pressed="true"] .d{color:var(--ink)}
+
+.binaural-opts{display:none; margin-top:12px}
+.binaural-opts.on{display:block}
+.timer-left{margin-left:auto; color:var(--muted); font-variant-numeric:tabular-nums}
+footer{color:var(--muted); font-size:.8rem; margin-top:28px; line-height:1.7}
+@media (prefers-reduced-motion: reduce){
+  .orb.playing::before,.orb.playing::after{animation:none; opacity:.4}
+}
+</style>
+</head>
+<body>
+<main>
+  <h1>靜頻</h1>
+  <p class="sub">選一個情境或頻率，點圓圈開始聆聽</p>
+
+  <div class="orb-wrap">
+    <button class="orb" id="orb" aria-label="播放或停止">
+      <span class="hz" id="hzDisplay">432</span>
+      <span class="unit">Hz</span>
+      <span class="lr" id="lrDisplay"></span>
+      <span class="state" id="stateText">點一下開始</span>
+    </button>
+  </div>
+
+  <section>
+    <div class="row">
+      <label class="name" for="freqRange">頻率</label>
+      <input type="range" id="freqRange" min="40" max="1000" step="1" value="432">
+      <input type="number" id="freqNum" min="20" max="2000" step="0.1" value="432" aria-label="頻率數值">
+    </div>
+    <div class="scenes" id="scenes"></div>
+    <p class="note" id="sceneNote">情境按鈕會自動開啟雙耳節拍並設定建議時間，請戴耳機聆聽。</p>
+  </section>
+
+  <section>
+    <div class="row"><span class="name">常見頻率</span></div>
+    <div class="row"><div class="chips" id="presets"></div></div>
+  </section>
+
+  <section>
+    <div class="row">
+      <label class="name" for="vol">音量</label>
+      <input type="range" id="vol" min="0" max="100" value="30">
+    </div>
+    <div class="row">
+      <label class="name" for="wave">音色</label>
+      <select id="wave">
+        <option value="sine">正弦波（最柔和）</option>
+        <option value="triangle">三角波（稍明亮）</option>
+      </select>
+    </div>
+  </section>
+
+  <section>
+    <div class="row">
+      <label class="name" for="binaural">雙耳節拍</label>
+      <input type="checkbox" id="binaural" style="accent-color:var(--accent);width:18px;height:18px">
+      <span style="font-size:.9rem;color:var(--muted)">需要戴耳機</span>
+    </div>
+    <div class="binaural-opts" id="binauralOpts">
+      <div class="row">
+        <label class="name" for="beatNum">差頻</label>
+        <input type="number" id="beatNum" min="0.5" max="40" step="0.5" value="6">
+        <span style="color:var(--muted);font-size:.9rem">Hz（右耳 = 左耳 + 差頻）</span>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="row">
+      <span class="name">播放時間</span>
+      <span class="timer-left" id="timeLeft"></span>
+    </div>
+    <div class="row"><div class="chips" id="timers"></div></div>
+    <p class="note">「持續播放」會一直播到你按停止；計時結束時會慢慢淡出。</p>
+  </section>
+
+  <footer>
+    建議從小音量開始，長時間聆聽請保持舒適音量。頻率聲音可以作為冥想時的專注輔助，但不能取代醫療。
+  </footer>
+</main>
+
+<script>
+(() => {
+  const PRESETS = [136.1, 174, 285, 396, 417, 432, 528, 639, 741, 852, 963];
+  const SCENES = [
+    {id:"sleep",   emo:"😴", name:"睡眠",     beat:2,  range:"30–60 分鐘", min:30},
+    {id:"medit",   emo:"🧘", name:"冥想",     beat:6,  range:"15–30 分鐘", min:15},
+    {id:"idea",    emo:"💡", name:"靈感",     beat:7,  range:"15–30 分鐘", min:15},
+    {id:"relax",   emo:"🌿", name:"放鬆",     beat:10, range:"15–30 分鐘", min:15},
+    {id:"focus",   emo:"🎯", name:"專注",     beat:15, range:"20–40 分鐘", min:20},
+    {id:"deep",    emo:"🧠", name:"高度專注", beat:20, range:"15–30 分鐘", min:15}
+  ];
+  const BASE = 200;
+  const TIMERS = [
+    {m:0,t:"持續播放"},{m:15,t:"15 分"},{m:20,t:"20 分"},
+    {m:30,t:"30 分"},{m:40,t:"40 分"},{m:60,t:"60 分"}
+  ];
+
+  const $ = id => document.getElementById(id);
+  const orb = $("orb"), hzDisplay = $("hzDisplay"), lrDisplay = $("lrDisplay"), stateText = $("stateText");
+  const freqRange = $("freqRange"), freqNum = $("freqNum"), beatNum = $("beatNum");
+  const vol = $("vol"), wave = $("wave"), binaural = $("binaural");
+
+  let freq = 432, beat = 6, timerMin = 0, scene = null;
+  let ctx = null, master = null, oscL = null, oscR = null, playing = false;
+  let endAt = 0, tick = null, wakeLock = null;
+
+  // ---------- UI ----------
+  function chipGroup(container, items, label, isActive, onPick){
+    container.innerHTML = "";
+    items.forEach(it => {
+      const b = document.createElement("button");
+      b.className = "chip"; b.type = "button"; b.textContent = label(it);
+      b.setAttribute("aria-pressed", isActive(it) ? "true" : "false");
+      b.onclick = () => onPick(it);
+      container.appendChild(b);
+    });
+  }
+  function renderPresets(){
+    chipGroup($("presets"), PRESETS, p => p + " Hz", p => p === freq && !binaural.checked,
+      p => { scene = null; binaural.checked = false; syncBinauralUI(); setFreq(p); });
+  }
+  function renderTimers(){
+    chipGroup($("timers"), TIMERS, t => t.t, t => t.m === timerMin,
+      t => { timerMin = t.m; renderTimers(); if (playing) startTimer(); });
+  }
+  function renderScenes(){
+    const box = $("scenes"); box.innerHTML = "";
+    SCENES.forEach(s => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "scene";
+      b.setAttribute("aria-pressed", scene === s.id ? "true" : "false");
+      b.innerHTML = `<span class="emo" aria-hidden="true">${s.emo}</span>
+        <span class="t">${s.name}</span>
+        <span class="d">差頻 ${s.beat} Hz · ${s.range}</span>`;
+      b.onclick = () => pickScene(s);
+      box.appendChild(b);
+    });
+  }
+  function pickScene(s){
+    scene = s.id;
+    beat = s.beat; beatNum.value = s.beat;
+    binaural.checked = true; syncBinauralUI();
+    timerMin = s.min; renderTimers();
+    $("sceneNote").textContent =
+      `${s.emo} ${s.name}：左耳 ${BASE} Hz、右耳 ${BASE + s.beat} Hz，建議 ${s.range}。已先設為 ${s.min} 分鐘，可在下方調整。`;
+    setFreq(BASE);
+    renderScenes();
+    if (playing) startTimer(); else start();
+  }
+  function updateDisplay(){
+    hzDisplay.textContent = freq;
+    lrDisplay.textContent = binaural.checked
+      ? `左 ${freq} · 右 ${Math.round((freq + beat) * 10) / 10}` : "";
+  }
+  function syncBinauralUI(){
+    $("binauralOpts").classList.toggle("on", binaural.checked);
+    updateDisplay(); renderPresets();
+  }
+
+  // ---------- Audio ----------
+  const targetGain = () => Math.pow(vol.value / 100, 2) * 0.5;
+
+  function setFreq(f){
+    f = Math.min(2000, Math.max(20, Number(f) || 432));
+    freq = Math.round(f * 10) / 10;
+    freqNum.value = freq;
+    freqRange.value = Math.min(1000, Math.max(40, freq));
+    updateDisplay(); renderPresets(); applyFreq();
+  }
+  function applyFreq(){
+    if (!ctx || !oscL) return;
+    const t = ctx.currentTime;
+    oscL.frequency.setTargetAtTime(freq, t, 0.08);
+    oscR.frequency.setTargetAtTime(binaural.checked ? freq + beat : freq, t, 0.08);
+  }
+
+  async function keepAwake(on){
+    try{
+      if (on && "wakeLock" in navigator){ wakeLock = await navigator.wakeLock.request("screen"); }
+      else if (!on && wakeLock){ await wakeLock.release(); wakeLock = null; }
+    }catch(e){ /* not supported or denied — audio still works */ }
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (playing && document.visibilityState === "visible") keepAwake(true);
+  });
+
+  function start(){
+    if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state === "suspended") ctx.resume();
+    master = ctx.createGain();
+    master.gain.value = 0;
+    master.connect(ctx.destination);
+
+    const merger = ctx.createChannelMerger(2);
+    merger.connect(master);
+    oscL = ctx.createOscillator(); oscR = ctx.createOscillator();
+    oscL.type = oscR.type = wave.value;
+    oscL.frequency.value = freq;
+    oscR.frequency.value = binaural.checked ? freq + beat : freq;
+    oscL.connect(merger, 0, 0);
+    oscR.connect(merger, 0, 1);
+    oscL.start(); oscR.start();
+
+    const t = ctx.currentTime;
+    master.gain.setValueAtTime(0, t);
+    master.gain.linearRampToValueAtTime(targetGain(), t + 3);
+
+    playing = true;
+    orb.classList.add("playing");
+    stateText.textContent = "播放中 · 點一下停止";
+    keepAwake(true);
+    startTimer();
+  }
+
+  function stop(fadeSec = 1.5){
+    if (!playing) return;
+    playing = false;
+    const t = ctx.currentTime;
+    const g = master, l = oscL, r = oscR;
+    g.gain.cancelScheduledValues(t);
+    g.gain.setValueAtTime(g.gain.value, t);
+    g.gain.linearRampToValueAtTime(0, t + fadeSec);
+    l.stop(t + fadeSec + 0.1); r.stop(t + fadeSec + 0.1);
+    setTimeout(() => g.disconnect(), (fadeSec + 0.3) * 1000);
+    oscL = oscR = master = null;
+    orb.classList.remove("playing");
+    stateText.textContent = "點一下開始";
+    clearInterval(tick);
+    $("timeLeft").textContent = "";
+    keepAwake(false);
+  }
+
+  function startTimer(){
+    clearInterval(tick);
+    if (!timerMin){ $("timeLeft").textContent = playing ? "持續播放中" : ""; return; }
+    endAt = Date.now() + timerMin * 60000;
+    const update = () => {
+      const ms = endAt - Date.now();
+      if (ms <= 0){ stop(8); return; }
+      const s = Math.ceil(ms / 1000);
+      $("timeLeft").textContent = `剩餘 ${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`;
+    };
+    update(); tick = setInterval(update, 500);
+  }
+
+  // ---------- Events ----------
+  const clearScene = () => { if (scene){ scene = null; renderScenes(); } };
+  orb.onclick = () => playing ? stop() : start();
+  freqRange.oninput = e => { clearScene(); setFreq(e.target.value); };
+  freqNum.onchange = e => { clearScene(); setFreq(e.target.value); };
+  beatNum.onchange = e => {
+    clearScene();
+    beat = Math.min(40, Math.max(0.5, Number(e.target.value) || 6));
+    beatNum.value = beat; updateDisplay(); applyFreq();
+  };
+  vol.oninput = () => { if (master) master.gain.setTargetAtTime(targetGain(), ctx.currentTime, 0.1); };
+  wave.onchange = () => { if (oscL){ oscL.type = oscR.type = wave.value; } };
+  binaural.onchange = () => { clearScene(); syncBinauralUI(); applyFreq(); };
+
+  renderScenes(); renderPresets(); renderTimers(); updateDisplay();
+})();
+</script>
+</body>
+</html>
