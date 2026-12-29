@@ -41,15 +41,21 @@
   .solar i:nth-child(even) { background: #5a3a32; }
 
   .lcd {
-    padding: 16px 12px;
+    padding: 10px 12px 14px;
     background: #a9b36e;
     border: 6px solid #14141f;
     box-shadow: inset 4px 4px 0 #7f8850;
-    display: flex; justify-content: flex-end; gap: 6px;
+    display: flex; flex-direction: column; gap: 8px;
   }
-  .lcd svg { width: 26px; height: 47px; flex: 0 1 26px; min-width: 0; }
-  .lcd rect { fill: #9aa462; }
-  .lcd rect.on { fill: #1c2410; }
+  .ind, .digits { display: flex; justify-content: flex-end; }
+  .ind { gap: 5px; padding-right: 2px; }
+  .ind svg { width: 15px; height: 15px; background: #9aa462; }
+  .ind svg rect { fill: #a9b36e; }
+  .ind svg.on { background: #1c2410; }
+  .digits { gap: 6px; }
+  .digits svg { width: 26px; height: 47px; flex: 0 1 26px; min-width: 0; overflow: visible; }
+  .digits rect { fill: #9aa462; }
+  .digits rect.on { fill: #1c2410; }
 
   .keys {
     display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -93,7 +99,10 @@
     <div class="brand" id="brand"></div>
     <div class="solar" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
   </div>
-  <div class="lcd" id="lcd" role="status" aria-live="polite"></div>
+  <div class="lcd" id="lcd" role="status" aria-live="polite">
+    <div class="ind" id="ind" aria-hidden="true"></div>
+    <div class="digits" id="digits" aria-hidden="true"></div>
+  </div>
   <div class="keys" id="keys"></div>
 </main>
 
@@ -110,7 +119,14 @@ var BRAND_LINE_2 = 'PIXEL CALC 12';
 var START_TEXT = 'HELLO';
 
 // 哪一顆是「進入」鍵：先按有連結的按鍵選好頁面，再按這顆（或鍵盤的 Enter）才會前往
+// 在計算機模式裡，這顆就是「等於」
 var ENTER_KEY = '=';
+
+// 哪一顆按下後進入「計算機模式」（數字鍵直接變成數字，可以真的計算）
+var CALC_KEY = 'AC';
+
+// 哪一顆按下後回到一開始的畫面（數字鍵恢復成顯示頁面名稱）
+var HOME_KEY = 'C';
 
 // 每個按鍵： [按鍵上的字, 螢幕顯示的文字, 要前往的連結（沒有就留空 ''）, 顏色]
 // 連結範例：'about/'  按下該鍵再按「=」，會前往  你的網址/about/
@@ -157,50 +173,203 @@ var KEYS = [
     'K':'acefg','L':'def','M':'ace','N':'ceg','O':'abcdef','P':'abefg','Q':'abcfg','R':'eg','S':'acdfg','T':'defg',
     'U':'bcdef','V':'cde','W':'bdf','X':'bcefg','Y':'bcdfg','Z':'abdeg','-':'g','_':'d',' ':''
   };
-  // 每一段的位置：x, y, 寬, 高
-  var RECT = { a:[4,0,12,4], b:[16,4,4,12], c:[16,20,4,12], d:[4,32,12,4], e:[0,20,4,12], f:[0,4,4,12], g:[4,16,12,4] };
+  // 每一段的位置：x, y, 寬, 高（p 是小數點）
+  var RECT = { a:[4,0,12,4], b:[16,4,4,12], c:[16,20,4,12], d:[4,32,12,4], e:[0,20,4,12], f:[0,4,4,12], g:[4,16,12,4], p:[20.5,32,3.5,4] };
+  // 螢幕上方 + − × ÷ 小符號的像素點：x, y, 寬, 高
+  var ICON = {
+    '+': [[3,1,1,5],[1,3,5,1]],
+    '-': [[1,3,5,1]],
+    '×': [[1,1,1,1],[2,2,1,1],[3,3,1,1],[4,4,1,1],[5,5,1,1],[5,1,1,1],[4,2,1,1],[2,4,1,1],[1,5,1,1]],
+    '÷': [[1,3,5,1],[3,1,1,1],[3,5,1,1]]
+  };
   var NS = 'http://www.w3.org/2000/svg';
   var lcd = document.getElementById('lcd');
-  var cells = [];
 
+  function el(tag, attrs) {
+    var e = document.createElementNS(NS, tag);
+    for (var a in attrs) e.setAttribute(a, attrs[a]);
+    return e;
+  }
+
+  // ---- 建立符號列 ----
+  var indBox = document.getElementById('ind'), ind = {};
+  ['+', '-', '×', '÷'].forEach(function (op) {
+    var svg = el('svg', { viewBox: '0 0 7 7', 'shape-rendering': 'crispEdges' });
+    ICON[op].forEach(function (r) { svg.appendChild(el('rect', { x: r[0], y: r[1], width: r[2], height: r[3] })); });
+    indBox.appendChild(svg); ind[op] = svg;
+  });
+
+  // ---- 建立數字列 ----
+  var digitBox = document.getElementById('digits'), cells = [];
   for (var i = 0; i < DIGITS; i++) {
-    var svg = document.createElementNS(NS, 'svg');
-    svg.setAttribute('viewBox', '0 0 20 36');
-    svg.setAttribute('shape-rendering', 'crispEdges');
-    svg.setAttribute('aria-hidden', 'true');
+    var svg = el('svg', { viewBox: '0 0 20 36', 'shape-rendering': 'crispEdges' });
     var segs = {};
     for (var k in RECT) {
-      var r = document.createElementNS(NS, 'rect');
-      r.setAttribute('x', RECT[k][0]); r.setAttribute('y', RECT[k][1]);
-      r.setAttribute('width', RECT[k][2]); r.setAttribute('height', RECT[k][3]);
+      var r = el('rect', { x: RECT[k][0], y: RECT[k][1], width: RECT[k][2], height: RECT[k][3] });
       svg.appendChild(r); segs[k] = r;
     }
-    lcd.appendChild(svg); cells.push(segs);
+    digitBox.appendChild(svg); cells.push(segs);
   }
 
+  // 把文字畫到螢幕上；「.」會變成前一格的小數點
   function show(text) {
-    var t = String(text).toUpperCase().slice(0, DIGITS);
-    lcd.setAttribute('aria-label', t || ' ');
-    while (t.length < DIGITS) t = ' ' + t;          // 像計算機一樣靠右
-    for (var i = 0; i < DIGITS; i++) {
-      var on = SEG[t.charAt(i)] || '';
-      for (var k in cells[i]) cells[i][k].setAttribute('class', on.indexOf(k) >= 0 ? 'on' : '');
+    var t = String(text).toUpperCase(), list = [];
+    for (var i = 0; i < t.length; i++) {
+      var ch = t.charAt(i);
+      if (ch === '.' && list.length) list[list.length - 1].dot = true;
+      else list.push({ ch: ch, dot: false });
+    }
+    list = list.slice(0, DIGITS);
+    while (list.length < DIGITS) list.unshift({ ch: ' ', dot: false });   // 像計算機一樣靠右
+    for (var j = 0; j < DIGITS; j++) {
+      var on = SEG[list[j].ch] || '';
+      for (var k in cells[j]) {
+        var lit = k === 'p' ? list[j].dot : on.indexOf(k) >= 0;
+        cells[j][k].setAttribute('class', lit ? 'on' : '');
+      }
+    }
+    lcd.setAttribute('aria-label', String(text) || ' ');
+  }
+  function showOp(op) {
+    for (var o in ind) ind[o].setAttribute('class', o === op ? 'on' : '');
+  }
+
+  /* ---------------- 狀態 ----------------
+     mode 'home'：一開始的畫面，數字鍵顯示頁面名稱，按進入鍵前往
+     mode 'calc'：計算機模式                                           */
+  var mode = 'home';
+  var pending = '';      // home：目前選到的連結
+  var lastDigit = '';    // home：剛剛按的數字鍵，接著再按數字就會接成一個數字
+  var entry = '0';       // calc：正在輸入的數字（文字）
+  var fresh = true;      // calc：下一個數字鍵要重新開始輸入
+  var acc = null;        // calc：前一個數
+  var op = '';           // calc：等待中的運算符號
+  var error = false;
+
+  var DIGIT_KEYS = { '0':1,'1':1,'2':1,'3':1,'4':1,'5':1,'6':1,'7':1,'8':1,'9':1,'00':1 };
+  var OP_KEYS = { '+':1, '-':1, '×':1, '÷':1 };
+
+  function fmt(n) {                    // 數字 → 螢幕文字；放不下回傳 null
+    if (!isFinite(n)) return null;
+    var max = n < 0 ? DIGITS - 1 : DIGITS, a = Math.abs(n);
+    var intLen = String(Math.floor(a)).length;
+    if (intLen > max || String(Math.floor(a)).indexOf('e') >= 0) return null;
+    var s = a.toFixed(max - intLen);
+    if (s.indexOf('.') >= 0) s = s.replace(/0+$/, '').replace(/\.$/, '');
+    if (s.replace('.', '').length > max) return null;
+    return (n < 0 && Number(s) !== 0 ? '-' : '') + s;
+  }
+  function fail() { error = true; op = ''; showOp(''); show('ERROR'); }
+  function refresh() {
+    var s = entry !== null ? entry : fmt(acc === null ? 0 : acc);
+    if (s === null) return fail();
+    show(s.indexOf('.') >= 0 ? s : s + '.');
+    showOp(op);
+  }
+  function current() { return entry !== null ? Number(entry) : (acc === null ? 0 : acc); }
+  function setEntry(n) {
+    var s = fmt(n);
+    if (s === null) return fail();
+    entry = s; fresh = true; refresh();
+  }
+  function compute(a, o, b) {
+    if (o === '+') return a + b;
+    if (o === '-') return a - b;
+    if (o === '×') return a * b;
+    return b === 0 ? NaN : a / b;
+  }
+  function enterCalc(start) {
+    mode = 'calc'; pending = ''; lastDigit = '';
+    entry = start || '0'; fresh = !start; acc = null; op = ''; error = false;
+  }
+  function goHome() {
+    mode = 'home'; pending = ''; lastDigit = ''; error = false; op = '';
+    showOp(''); show(START_TEXT);
+  }
+
+  function calcPress(label) {
+    if (error) return;
+    if (DIGIT_KEYS[label]) {
+      if (fresh || entry === null) { entry = String(Number(label)); fresh = false; }
+      else if (entry.replace(/[-.]/g, '').length + label.length <= DIGITS) {
+        entry = (entry === '0') ? String(Number(label)) : (entry === '-0' ? '-' + Number(label) : entry + label);
+      }
+      return refresh();
+    }
+    if (label === '.') {
+      if (fresh || entry === null) { entry = '0.'; fresh = false; }
+      else if (entry.indexOf('.') < 0) entry += '.';
+      return refresh();
+    }
+    if (OP_KEYS[label]) {
+      if (op && entry !== null && !fresh) acc = compute(acc, op, Number(entry));
+      else if (entry !== null) acc = Number(entry);
+      else if (acc === null) acc = 0;
+      if (fmt(acc) === null) return fail();
+      op = label; entry = null; fresh = true;
+      return refresh();
+    }
+    if (label === ENTER_KEY) {
+      if (op) {
+        acc = compute(acc, op, entry !== null ? Number(entry) : acc);
+        op = ''; entry = null; fresh = true;
+      }
+      return refresh();
+    }
+    if (label === '+/-') {
+      if (entry !== null && !fresh) { entry = entry.charAt(0) === '-' ? entry.slice(1) : '-' + entry; return refresh(); }
+      return setEntry(-current());
+    }
+    if (label === '√') { var v = current(); return v < 0 ? fail() : setEntry(Math.sqrt(v)); }
+    if (label === '%') {
+      var b = current();
+      return setEntry(op && acc !== null && (op === '+' || op === '-') ? acc * b / 100 : b / 100);
+    }
+    if (label === '►') {               // 退一格
+      if (entry !== null && !fresh) {
+        entry = entry.slice(0, -1);
+        if (entry === '' || entry === '-') { entry = '0'; fresh = true; }
+        refresh();
+      }
     }
   }
 
-  var pending = '';      // 目前選到的連結，按下進入鍵才前往
-  var enterBtn = null;
-  function go() {
-    if (enterBtn) { enterBtn.classList.add('down'); setTimeout(function () { enterBtn.classList.remove('down'); }, 150); }
-    if (pending) { var url = pending; setTimeout(function () { window.location.href = url; }, 180); return true; }
-    return false;
+  var byLabel = {};
+  function press(label) {
+    var k = byLabel[label];
+    if (!k) return;
+    if (label === CALC_KEY) { enterCalc(''); return refresh(); }
+    if (label === HOME_KEY) return goHome();
+
+    if (mode === 'calc') return calcPress(label);
+
+    // ---- 以下是一開始的畫面（home） ----
+    if (label === ENTER_KEY) {
+      if (pending) { var url = pending; setTimeout(function () { window.location.href = url; }, 180); }
+      else show(k.text);
+      return;
+    }
+    if (DIGIT_KEYS[label]) {
+      if (lastDigit) {                 // 連續按第二個數字鍵：接成數字，進入計算機模式
+        enterCalc(String(Number(lastDigit)));
+        return calcPress(label);
+      }
+      lastDigit = label; pending = k.link; show(k.text);
+      return;
+    }
+    if (OP_KEYS[label] || label === '.' || label === '+/-' || label === '√' || label === '%' || label === '►') {
+      enterCalc(lastDigit ? String(Number(lastDigit)) : '');
+      return calcPress(label);
+    }
+    lastDigit = ''; pending = k.link; show(k.text);    // 其他按鍵：顯示設定的文字
   }
+
+  // ---- 建立按鍵 ----
   var fs = function (label) {           // 字越多，字級越小
     if (label.length >= 3) return label === 'MRC' ? 14 : 15;
     if (label.length === 2) return label === 'AC' ? 18 : 21;
     return '÷×'.indexOf(label) >= 0 ? 25 : 23;
   };
-
   var wrap = document.getElementById('keys');
   KEYS.forEach(function (k) {
     var b = document.createElement('button');
@@ -208,17 +377,13 @@ var KEYS = [
     b.className = 'key ' + k[3];
     b.textContent = k[0];
     b.style.fontSize = fs(k[0]) + 'px';
-       b.addEventListener('pointerdown', function () { b.classList.add('down'); });
+    b.addEventListener('pointerdown', function () { b.classList.add('down'); });
     var release = function () { setTimeout(function () { b.classList.remove('down'); }, 130); };
     b.addEventListener('pointerup', release);
     b.addEventListener('pointerleave', release);
     b.addEventListener('pointercancel', release);
-    if (k[0] === ENTER_KEY) {
-      enterBtn = b;
-      b.addEventListener('click', function () { if (!go()) show(k[1]); });
-    } else {
-      b.addEventListener('click', function () { show(k[1]); pending = k[2] || ''; });
-    }
+    b.addEventListener('click', function () { press(k[0]); });
+    byLabel[k[0]] = { text: k[1], link: k[2] || '', btn: b };
     wrap.appendChild(b);
   });
 
@@ -226,9 +391,19 @@ var KEYS = [
   brand.textContent = BRAND_LINE_1;
   if (BRAND_LINE_2) { var s = document.createElement('small'); s.textContent = BRAND_LINE_2; brand.appendChild(s); }
 
-  show(START_TEXT);
+  goHome();
+
+  // ---- 鍵盤也可以操作 ----
+  var KEYBOARD = { 'Enter': ENTER_KEY, '=': ENTER_KEY, '*': '×', 'x': '×', 'X': '×', '/': '÷', 'Backspace': '►', 'Escape': CALC_KEY };
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Enter' && !e.repeat) { e.preventDefault(); go(); }
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    var label = KEYBOARD[e.key] || e.key;
+    var k = byLabel[label];
+    if (!k) return;
+    e.preventDefault();
+    k.btn.classList.add('down');
+    setTimeout(function () { k.btn.classList.remove('down'); }, 130);
+    press(label);
   });
 })();
 </script>
