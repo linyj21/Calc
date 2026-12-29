@@ -10,8 +10,6 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif;font-size:16px;line-height:1.6}
 main{max-width:440px;margin:0 auto;padding:40px 20px 56px}
-h1{font-size:18px;font-weight:600;margin:0}
-.sub{font-size:13px;color:var(--muted);margin:4px 0 32px}
 label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
 input{font:inherit;color:var(--ink);background:var(--field);border:1px solid transparent;border-radius:8px;padding:10px 12px;width:100%;min-width:0;font-variant-numeric:tabular-nums}
 input:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -38,13 +36,10 @@ details summary{cursor:pointer;font-size:14px;color:var(--muted)}
 </head>
 <body>
 <main>
-  <h1>下班時間計算機</h1>
-  <p class="sub" id="ruleLine"></p>
-
   <div class="row">
     <div>
       <label for="punch">上班打卡時間</label>
-      <input type="time" id="punch" value="08:15" step="60">
+      <input type="text" class="time" id="punch" value="08:15" inputmode="numeric" autocomplete="off" placeholder="例如 8:15 或 0815">
     </div>
     <div>
       <label for="leave">請假時數（小時）</label>
@@ -69,11 +64,11 @@ details summary{cursor:pointer;font-size:14px;color:var(--muted)}
   <details>
     <summary>公司規則</summary>
     <div class="rules">
-      <div><label for="rEs">最早上班時間</label><input type="time" id="rEs" value="08:00"></div>
-      <div><label for="rLs">最晚上班時間</label><input type="time" id="rLs" value="09:00"></div>
-      <div><label for="rNs">午休開始</label><input type="time" id="rNs" value="12:00"></div>
-      <div><label for="rNe">午休結束</label><input type="time" id="rNe" value="13:00"></div>
-      <div><label for="rLo">最晚下班時間</label><input type="time" id="rLo" value="18:00"></div>
+      <div><label for="rEs">最早上班時間</label><input type="text" class="time" id="rEs" value="08:00" inputmode="numeric" autocomplete="off"></div>
+      <div><label for="rLs">最晚上班時間</label><input type="text" class="time" id="rLs" value="09:00" inputmode="numeric" autocomplete="off"></div>
+      <div><label for="rNs">午休開始</label><input type="text" class="time" id="rNs" value="12:00" inputmode="numeric" autocomplete="off"></div>
+      <div><label for="rNe">午休結束</label><input type="text" class="time" id="rNe" value="13:00" inputmode="numeric" autocomplete="off"></div>
+      <div><label for="rLo">最晚下班時間</label><input type="text" class="time" id="rLo" value="18:00" inputmode="numeric" autocomplete="off"></div>
       <div><label for="rReq">每日工時（小時）</label><input type="number" id="rReq" value="8" min="0.5" step="0.5" inputmode="decimal"></div>
       <div><label for="rUnit">請假單位（小時）</label><input type="number" id="rUnit" value="0.5" min="0.25" step="0.25" inputmode="decimal"></div>
     </div>
@@ -82,7 +77,15 @@ details summary{cursor:pointer;font-size:14px;color:var(--muted)}
 </main>
 <script>
 /*CALC-START*/
-function toMin(s){ if(!s) return null; var p=s.split(':'); return (+p[0])*60+(+p[1]); }
+// 把打字的時間轉成分鐘：8:15、08:15、815、0815、8.15、8 都可以；空白回傳 null，看不懂回傳 NaN
+function toMin(s){
+  s=String(s==null?'':s).replace(/[０-９]/g,function(c){return String.fromCharCode(c.charCodeAt(0)-65248);}).replace(/[：﹕;；]/g,':').trim();
+  if(!s) return null;
+  var m=s.match(/^(\d{1,2})(?:[:.\s]?(\d{2}))?$/);
+  if(!m) return NaN;
+  var h=+m[1], n=m[2]?+m[2]:0;
+  return (h>23||n>59)?NaN:h*60+n;
+}
 function fmt(m){ m=Math.round(m); var h=Math.floor(m/60), n=m%60; return (h<10?'0':'')+h+':'+(n<10?'0':'')+n; }
 function calc(inp){
   // inp: punch(分鐘或null), leave(小時), mode('edge'|'mid'), es, ls, ns, ne, lo(分鐘), req, unit(小時)
@@ -125,11 +128,10 @@ function read(){
 }
 function render(){
   var i=read(), off=$('off'), msg=$('msg');
-  var bad=['es','ls','ns','ne','lo'].some(function(k){return i[k]==null;}) || !i.req || !i.unit || i.ne<i.ns || i.lo<=i.es;
-  if(bad){ off.textContent='—'; off.className='big'; msg.className='msg bad'; msg.textContent='請檢查公司規則：每一格都要填，午休結束不能早於午休開始。'; return; }
+  var bad=['es','ls','ns','ne','lo'].some(function(k){return !(i[k]>=0);}) || !i.req || !i.unit || i.ne<i.ns || i.lo<=i.es;
+  if(bad){ off.textContent='—'; off.className='big'; msg.className='msg bad'; msg.textContent='請檢查公司規則：每一格都要填，時間請打成 8:00 或 0800，午休結束不能早於午休開始。'; return; }
+  if(i.punch!==null && !(i.punch>=0)){ off.textContent='—'; off.className='big'; msg.className='msg bad'; msg.textContent='看不懂這個時間，請打成 8:15 或 0815。'; return; }
   $('leave').step=i.unit;
-  var earliestOff=i.es+Math.round(i.req*60)+(i.ne-i.ns);
-  $('ruleLine').textContent=fmt(i.es)+'–'+fmt(i.ls)+' 上班 · '+fmt(i.ns)+'–'+fmt(i.ne)+' 午休 · '+fmt(earliestOff)+'–'+fmt(i.lo)+' 下班 · 滿 '+i.req+' 小時';
   var r=calc(i);
   if(r.off!=null){ off.textContent=fmt(r.off); off.className='big'; }
   else { off.textContent=r.fullDay?'不用上班':'—'; off.className=r.fullDay?'big text':'big'; }
@@ -140,6 +142,8 @@ function render(){
 }
 try{ var saved=JSON.parse(localStorage.getItem('clockout-rules')||'null'); if(saved) Object.keys(D).forEach(function(k){ if(saved[k]) $(k).value=saved[k]; }); }catch(e){}
 document.querySelectorAll('input').forEach(function(el){ el.addEventListener('input',render); });
+// 打完離開欄位時，自動整理成 08:15 這種格式
+document.querySelectorAll('input.time').forEach(function(el){ el.addEventListener('change',function(){ var m=toMin(el.value); if(m!==null && m>=0){ el.value=fmt(m); render(); } }); });
 function step(d){ var u=parseFloat($('rUnit').value)||0.5, v=(parseFloat($('leave').value)||0)+d*u; $('leave').value=Math.max(0,Math.round(v/u)*u); render(); }
 $('leaveMinus').addEventListener('click',function(){step(-1);});
 $('leavePlus').addEventListener('click',function(){step(1);});
@@ -148,6 +152,6 @@ $('modeSeg').addEventListener('click',function(e){ var b=e.target.closest('butto
 $('reset').addEventListener('click',function(){ Object.keys(D).forEach(function(k){$(k).value=D[k];}); render(); });
 render();
 </script>
-  <script src="../home-button.js"></script>
+<script src="../home-button.js"></script>
 </body>
 </html>
