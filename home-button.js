@@ -54,7 +54,7 @@
     '...otkKtddddtkKtokkGGGKGGGko..',
     '...ooooooooooooooooooooooooo..',
     '......osssssso................',
-    '......oooooooo................'
+    
   ];
   /* ---------------------------------- */
 
